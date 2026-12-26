@@ -182,6 +182,8 @@ def test_dmarc_is_lenient_about_spacing_and_policy_case():
         ([REJECT, REJECT], "invalid", "absent"),
         ("v=DMARC1; p=block", "invalid", "absent"),
         ("v=DMARC1; rua=mailto:r@example.com", "invalid", "none"),
+        ("v=DMARC1; rua=https://example.com/r", "invalid", "none"),
+        ("v=DMARC1; p=reject; np=block", "invalid", "absent"),
         ("v=DMARC1; p=reject; p=none", "invalid", "absent"),
         (None, "unknown", "unknown"),
     ],
@@ -189,6 +191,90 @@ def test_dmarc_is_lenient_about_spacing_and_policy_case():
 def test_dmarc_problems(record, status, policy):
     result = check_dmarc(record)
     assert (result.status, result.policy) == (status, policy)
+
+
+def walk(domain, exists=True, **records):
+    names = {"_dmarc." + k.replace("__", "."): v for k, v in records.items()}
+    return dmarc.check(domain, Records(names), exists)
+
+
+def test_walk_never_makes_more_than_eight_queries():
+    # The example from the DNS Tree Walk section of RFC 9989.
+    assert dmarc.walk_names("a.b.c.d.e.f.g.h.i.j.mail.example.com") == [
+        "a.b.c.d.e.f.g.h.i.j.mail.example.com",
+        "g.h.i.j.mail.example.com",
+        "h.i.j.mail.example.com",
+        "i.j.mail.example.com",
+        "j.mail.example.com",
+        "mail.example.com",
+        "example.com",
+        "com",
+    ]
+    assert len(dmarc.walk_names("a.b.c.d.e.f.example.com")) == 8
+    assert dmarc.walk_names("a.b.c.d.e.f.example.com")[1] == "b.c.d.e.f.example.com"
+
+
+def test_organizational_record_beats_a_nearer_parent():
+    result = walk(
+        "a.mail.example.com",
+        mail__example__com="v=DMARC1; p=none",
+        example__com="v=DMARC1; p=reject",
+    )
+    assert (result.policy, result.organizational_domain) == ("reject", "example.com")
+
+
+def test_psd_n_marks_the_organizational_domain():
+    result = walk(
+        "a.mail.example.com",
+        mail__example__com="v=DMARC1; p=quarantine; psd=n",
+        example__com="v=DMARC1; p=reject",
+    )
+    assert (result.policy, result.organizational_domain) == ("quarantine", "mail.example.com")
+
+
+def test_psd_y_puts_the_organizational_domain_one_label_below():
+    psd = "v=DMARC1; p=reject; sp=quarantine; psd=y"
+    own = walk("mail.giant.bank.example", giant__bank__example=REJECT, bank__example=psd)
+    assert (own.policy, own.organizational_domain) == ("reject", "giant.bank.example")
+    fallback = walk("mail.mega.bank.example", bank__example=psd)
+    assert (fallback.policy, fallback.organizational_domain) == ("quarantine", "mega.bank.example")
+
+
+def test_np_applies_only_to_nonexistent_subdomains():
+    record = "v=DMARC1; p=quarantine; sp=none; np=reject"
+    assert walk("x.example.com", example__com=record).policy == "none"
+    assert walk("x.example.com", exists=False, example__com=record).policy == "reject"
+    no_np = "v=DMARC1; p=reject; sp=none"
+    assert walk("x.example.com", exists=False, example__com=no_np).policy == "none"
+
+
+def test_duplicate_records_are_discarded_and_the_walk_continues():
+    result = walk("x.example.com", x__example__com=[REJECT, REJECT], example__com=REJECT)
+    assert (result.status, result.policy, result.inherited) == ("valid", "reject", True)
+    assert any("2 DMARC records" in f.message for f in result.findings)
+
+
+@pytest.mark.parametrize(
+    "policy, effective", [("reject", "quarantine"), ("quarantine", "none"), ("none", "none")]
+)
+def test_test_mode_lowers_the_policy_one_level(policy, effective):
+    assert check_dmarc(f"v=DMARC1; p={policy}; t=y").policy == effective
+    assert check_dmarc(f"v=DMARC1; p={policy}; t=n").policy == policy
+
+
+def test_malformed_and_unknown_tags_are_ignored():
+    assert check_dmarc("v=DMARC1; p=reject; junk; zz=1").policy == "reject"
+
+
+def test_removed_tags_are_reported():
+    findings = check_dmarc(REJECT + "; pct=100; rf=afrf; ri=1").findings
+    messages = " ".join(f.message for f in findings)
+    assert all(f"{tag} tag was removed" in messages for tag in ("pct", "rf", "ri"))
+
+
+def test_sp_is_ignored_in_a_subdomains_own_record():
+    result = walk("x.example.com", x__example__com=REJECT + "; sp=none", example__com=REJECT)
+    assert result.subdomains_enforced
 
 
 def test_subdomain_inherits_sp_then_p():
@@ -209,6 +295,9 @@ def test_subdomain_inherits_sp_then_p():
         ("v=spf1 -all", "v=DMARC1; p=reject; pct=50", "PARTIAL"),
         ("v=spf1 -all", "v=DMARC1; p=reject; pct=0", "PARTIAL"),
         ("v=spf1 -all", "v=DMARC1; p=reject; sp=none", "PARTIAL"),
+        ("v=spf1 -all", "v=DMARC1; p=reject; np=none", "PARTIAL"),
+        ("v=spf1 -all", "v=DMARC1; p=reject; t=y", "PARTIAL"),
+        ("v=spf1 -all", "v=DMARC1; p=quarantine; t=y", "EXPOSED"),
         ("v=spf1 ?all", REJECT, "PARTIAL"),
         ("", REJECT, "PARTIAL"),
         ("v=spf1 -all", "v=DMARC1; p=none", "EXPOSED"),

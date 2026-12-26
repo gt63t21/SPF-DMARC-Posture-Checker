@@ -26,6 +26,8 @@ def render(report: Report, color: bool = False) -> str:
 
     s, d = report.spf, report.dmarc
     policy = d.policy
+    if d.testing:
+        policy += " (test mode, t=y)"
     if d.status == "invalid":
         policy += " (record is invalid)"
     elif d.inherited:

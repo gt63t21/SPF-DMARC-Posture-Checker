@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spf-dmarc-posture-checker"
-version = "0.1.0"
+version = "0.2.0"
 description = "Check how well a domain's SPF and DMARC records protect it from email spoofing, and which vendors can send as it."
 readme = "README.md"
 requires-python = ">=3.10"

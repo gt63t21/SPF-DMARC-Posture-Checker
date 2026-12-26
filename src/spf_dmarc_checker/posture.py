@@ -53,14 +53,12 @@ def _verdict(s: spf.SpfResult, d: dmarc.DmarcResult) -> tuple[str, str]:
         return "EXPOSED", "SPF approves every sender, which also defeats DMARC"
     if s.status == "unknown":
         return "UNKNOWN", "an SPF lookup failed"
-    if d.pct == 0:
-        return "PARTIAL", "pct=0 stops the DMARC policy from being fully applied"
     gaps = []
     if d.policy == "quarantine":
-        gaps.append("DMARC is quarantine, not reject")
+        gaps.append("DMARC is quarantine, not reject" + (" (test mode)" if d.testing else ""))
     if d.pct < 100:
-        gaps.append(f"DMARC covers {d.pct}% of failing mail")
-    if not d.inherited and d.tags.get("sp", d.policy).lower() not in ("quarantine", "reject"):
+        gaps.append(f"older receivers may apply DMARC to only {d.pct}% of failing mail")
+    if not d.subdomains_enforced:
         gaps.append("subdomains are not enforced")
     if s.status != "valid":
         gaps.append(f"SPF is {s.status}")
@@ -74,7 +72,7 @@ def _verdict(s: spf.SpfResult, d: dmarc.DmarcResult) -> tuple[str, str]:
 def check_domain(domain: str, source) -> Report:
     source = Cached(source)
     spf_result = spf.check(domain, source)
-    dmarc_result = dmarc.check(domain, source)
+    dmarc_result = dmarc.check(domain, source, exists=domain not in source.missing)
     verdict, reason = _verdict(spf_result, dmarc_result)
     if domain in source.missing and dmarc_result.status == "absent":
         verdict, reason = "UNKNOWN", "this domain does not exist in DNS; check the spelling"
