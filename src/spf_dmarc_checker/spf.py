@@ -213,6 +213,12 @@ class _Walker:
     def _follow(self, domain: str, term: Term, path: tuple, vendor: str | None) -> str | None:
         target = term.value.lower().rstrip(".")
         if "%{" in target:
+            # The part after the last macro is fixed, and often names the vendor.
+            fixed = target.rpartition("}")[2].lstrip(".")
+            if term.name == "include" and not is_under(fixed, self.root):
+                entry = Include(target, vendor_for(fixed) or vendor, domain)
+                if entry not in self.result.includes:
+                    self.result.includes.append(entry)
             self._note(
                 "info",
                 f"{term.name} {term.value} in {domain} uses a macro that depends on each "

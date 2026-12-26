@@ -75,4 +75,9 @@ def check_domain(domain: str, source) -> Report:
     source = Cached(source)
     spf_result = spf.check(domain, source)
     dmarc_result = dmarc.check(domain, source)
-    return Report(domain, *_verdict(spf_result, dmarc_result), spf_result, dmarc_result)
+    verdict, reason = _verdict(spf_result, dmarc_result)
+    if domain in source.missing and dmarc_result.status == "absent":
+        verdict, reason = "UNKNOWN", "this domain does not exist in DNS; check the spelling"
+        spf_result.findings.clear()
+        dmarc_result.findings.clear()
+    return Report(domain, verdict, reason, spf_result, dmarc_result)

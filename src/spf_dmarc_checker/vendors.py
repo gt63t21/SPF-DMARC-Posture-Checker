@@ -4,7 +4,7 @@ Matching is by domain suffix, so "sendgrid.net" also covers "u123.wl.sendgrid.ne
 """
 
 VENDORS = {
-    "_spf.google.com": "Google Workspace",
+    "google.com": "Google Workspace",
     "spf.protection.outlook.com": "Microsoft 365",
     "amazonses.com": "Amazon SES",
     "sendgrid.net": "Twilio SendGrid",

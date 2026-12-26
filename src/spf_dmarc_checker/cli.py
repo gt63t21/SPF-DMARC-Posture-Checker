@@ -60,7 +60,7 @@ def _parser() -> argparse.ArgumentParser:
         description="Check how well SPF and DMARC protect a domain from email spoofing. "
         "Reads public DNS records only.",
         epilog="Exit codes: 0 done, 1 a domain is not PROTECTED (with --strict), "
-        "2 bad input or a failed lookup.",
+        "2 bad input or an UNKNOWN verdict.",
     )
     parser.add_argument("domains", nargs="*", metavar="DOMAIN")
     parser.add_argument("-f", "--file", help="read domains from a file, one per line")

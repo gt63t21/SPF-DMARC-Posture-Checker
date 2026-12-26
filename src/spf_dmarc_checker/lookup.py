@@ -1,8 +1,8 @@
 """TXT lookups: live DNS, DNS-over-HTTPS, or an offline JSON file.
 
-Every source has one method, txt(name) -> list[str]. It returns [] when the name
-does not exist or has no TXT record, and raises LookupFailed when we could not
-find out. Keeping those apart matters: a timeout is not a missing record.
+Every source has one method, txt(name) -> list[str]. It returns [] when there is no
+TXT record, raises NoSuchName when DNS says the name does not exist, and raises
+LookupFailed when we could not find out. A timeout is not a missing record.
 """
 
 import json
@@ -18,6 +18,10 @@ DEFAULT_DOH = "https://cloudflare-dns.com/dns-query"
 
 
 class LookupFailed(Exception):
+    pass
+
+
+class NoSuchName(Exception):
     pass
 
 
@@ -40,7 +44,9 @@ class DnsSource:
     def txt(self, name: str) -> list[str]:
         try:
             answer = self._resolver.resolve(name, "TXT", lifetime=self._timeout, search=False)
-        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        except dns.resolver.NXDOMAIN as exc:
+            raise NoSuchName(name) from exc
+        except dns.resolver.NoAnswer:
             return []
         except dns.exception.DNSException as exc:
             raise LookupFailed(f"TXT lookup for {name} failed: {exc}") from exc
@@ -73,7 +79,7 @@ class DohSource:
         except (OSError, dns.exception.DNSException) as exc:
             raise LookupFailed(f"TXT lookup for {name} failed: {exc}") from exc
         if reply.rcode() == dns.rcode.NXDOMAIN:
-            return []
+            raise NoSuchName(name)
         if reply.rcode() != dns.rcode.NOERROR:
             raise LookupFailed(f"TXT lookup for {name} failed: {dns.rcode.to_text(reply.rcode())}")
         return [
@@ -101,13 +107,21 @@ class FileSource:
 
 
 class Cached:
-    """Remembers answers, so a record included twice is only queried once."""
+    """Remembers answers, so a record included twice is only queried once.
+
+    A name that does not exist reads as having no records, and is noted in `missing`.
+    """
 
     def __init__(self, source):
         self._source = source
         self._answers: dict[str, list[str]] = {}
+        self.missing: set[str] = set()
 
     def txt(self, name: str) -> list[str]:
         if name not in self._answers:
-            self._answers[name] = self._source.txt(name)
+            try:
+                self._answers[name] = self._source.txt(name)
+            except NoSuchName:
+                self._answers[name] = []
+                self.missing.add(name)
         return self._answers[name]

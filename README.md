@@ -33,7 +33,7 @@ spf-dmarc-check protected.example monitoring.example open.example --records exam
 | `--nameserver IP` | Uses a specific DNS server |
 | `--records file.json` | Reads records from a file, so you can check a change before publishing it |
 
-Exit code 2 means bad input or a failed lookup.
+Exit code 2 means bad input or an UNKNOWN verdict.
 
 ## What the verdicts mean
 
@@ -42,7 +42,7 @@ Exit code 2 means bad input or a failed lookup.
 | PROTECTED | DMARC is `reject` for all mail and subdomains, and SPF is valid |
 | PARTIAL | DMARC is enforced, but with a gap such as `quarantine`, `pct` below 100, `sp=none`, or missing or broken SPF |
 | EXPOSED | DMARC is absent, invalid or `none`, or SPF ends in `+all` |
-| UNKNOWN | A DNS lookup failed, so there is no verdict |
+| UNKNOWN | A DNS lookup failed or the domain does not exist, so there is no verdict |
 
 `+all` is EXPOSED even with `p=reject`. It makes every server pass SPF, and DMARC accepts mail that passes SPF for the matching domain.
 
@@ -73,7 +73,8 @@ It only reads public DNS records.
 This is project 3 from the CIS 4560 (Baruch College, Fall 2026) list of optional portfolio projects.
 
 - **What the assistant wrote:** Claude Code wrote the first version of the code, tests and this README.
-- **What was tested:** the automated tests use made-up records and never touch the network.
+- **What was tested:** the automated tests use made-up records and never touch the network. The assistant also ran the tool on eight real domain names through two DNS-over-HTTPS resolvers and got the same results from both.
+- **What the assistant got wrong:** that live run exposed three bugs the first tests missed. Vendors behind SPF macros were dropped, Google's `_netblocks` includes were not recognized, and a mistyped domain was reported as EXPOSED. Each now has a regression test.
 - **What I verified and changed:** _to be filled in by the author._
 
 ## Development

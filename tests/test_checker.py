@@ -4,7 +4,7 @@ import pytest
 
 from spf_dmarc_checker import dmarc, spf
 from spf_dmarc_checker.cli import main, render
-from spf_dmarc_checker.lookup import DnsSource, FileSource, LookupFailed
+from spf_dmarc_checker.lookup import DnsSource, FileSource, LookupFailed, NoSuchName
 from spf_dmarc_checker.posture import check_domain, normalize
 
 D = "example.com"
@@ -144,6 +144,20 @@ def test_macro_include_is_not_followed():
     assert (result.status, result.lookups) == ("valid", 1)
 
 
+def test_macro_include_still_names_the_vendor():
+    # Shape of baruch.cuny.edu's record, December 2026.
+    result = check_spf("v=spf1 include:%{ir}.%{v}.%{d}.spf.has.pphosted.com ~all")
+    assert result.vendors == ["Proofpoint"]
+
+
+def test_google_netblocks_included_directly_are_google():
+    # github.com does this.
+    result = check_spf(
+        "v=spf1 include:_netblocks.google.com ~all", _netblocks__google__com="v=spf1 ~all"
+    )
+    assert (result.vendors, result.unrecognized) == (["Google Workspace"], [])
+
+
 def test_failed_include_lookup_is_unknown_not_invalid():
     assert check_spf("v=spf1 include:b.com -all", b__com=None).status == "unknown"
 
@@ -206,6 +220,20 @@ def test_subdomain_inherits_sp_then_p():
 )
 def test_verdict(spf_record, dmarc_record, expected):
     assert verdict(spf_record, dmarc_record) == expected
+
+
+class MissingNames(Records):
+    def txt(self, name):
+        if name not in self.records:
+            raise NoSuchName(name)
+        return super().txt(name)
+
+
+def test_nonexistent_domain_is_unknown_but_can_inherit_dmarc():
+    source = MissingNames({"_dmarc." + D: REJECT})
+    typo = check_domain("exmaple.com", source)
+    assert (typo.verdict, typo.findings) == ("UNKNOWN", [])
+    assert check_domain("nope.example.com", source).dmarc.policy == "reject"
 
 
 # Input and output
