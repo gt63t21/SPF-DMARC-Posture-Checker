@@ -1,0 +1,15 @@
+{
+  "protected.example": ["v=spf1 include:_spf.google.com include:sendgrid.net -all"],
+  "_dmarc.protected.example": ["v=DMARC1; p=reject; rua=mailto:dmarc@protected.example"],
+
+  "monitoring.example": ["v=spf1 include:spf.protection.outlook.com include:mail.unknown-vendor.example ~all"],
+  "_dmarc.monitoring.example": ["v=DMARC1; p=none; rua=mailto:dmarc@monitoring.example"],
+
+  "open.example": ["v=spf1 +all"],
+  "_dmarc.open.example": ["v=DMARC1; p=reject; rua=mailto:dmarc@open.example"],
+
+  "_spf.google.com": ["v=spf1 ip4:192.0.2.0/24 ~all"],
+  "sendgrid.net": ["v=spf1 ip4:198.51.100.0/24 ~all"],
+  "spf.protection.outlook.com": ["v=spf1 ip4:203.0.113.0/24 -all"],
+  "mail.unknown-vendor.example": ["v=spf1 ip6:2001:db8::/32 -all"]
+}
