@@ -70,8 +70,6 @@ It only reads public DNS records.
 
 ## How I built it
 
-This is project 3 from the CIS 4560 (Baruch College, Fall 2026) list of optional portfolio projects.
-
 - **What the assistant wrote:** Claude Code wrote the first version of the code, tests and this README.
 - **What was tested:** the automated tests use made-up records and never touch the network. The assistant also ran the tool on eight real domain names through two DNS-over-HTTPS resolvers and got the same results from both.
 - **What the assistant got wrong:** that live run exposed three bugs the first tests missed. Vendors behind SPF macros were dropped, Google's `_netblocks` includes were not recognized, and a mistyped domain was reported as EXPOSED. Each now has a regression test. The first version was also built to RFC 7489, which had already been replaced, and used the nearest parent's DMARC record instead of the organizational domain's.
